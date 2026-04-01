@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Task Manager</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        urgent: '#ef4444',
+                        high: '#f97316',
+                        medium: '#eab308',
+                        low: '#22c55e',
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 min-h-screen transition-colors duration-300">
+
+<!-- Navigation -->
+<nav class="bg-white dark:bg-gray-800 shadow-sm sticky top-0 z-50 transition-colors">
+    <div class="max-w-6xl mx-auto px-4 py-4 flex justify-between items-center">
+        <h1 class="text-xl font-bold text-blue-600 dark:text-blue-400">
+            <i class="fa fa-list-check mr-2"></i>ZoZ Smart Tasks
+        </h1>
+        <button id="themeToggle" class="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700">
+            <i class="fa fa-moon dark:hidden text-gray-600"></i>
+            <i class="fa fa-sun hidden dark:block text-yellow-400"></i>
+        </button>
+    </div>
+</nav>
+
+<main class="max-w-6xl mx-auto px-4 py-8">
+
+    <!-- Stats Dashboard -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+        <div class="bg-white dark:bg-gray-800 p-4 rounded-xl shadow-sm">
+            <p class="text-gray-500 dark:text-gray-400 text-sm">Total Tasks</p>
+            <p id="statTotal" class="text-2xl font-bold">0</p>
+        </div>
+        <div class="bg-white dark:bg-gray-800 p-4 rounded-xl shadow-sm">
+            <p class="text-gray-500 dark:text-gray-400 text-sm">Completed</p>
+            <p id="statDone" class="text-2xl font-bold text-green-500">0</p>
+        </div>
+        <div class="bg-white dark:bg-gray-800 p-4 rounded-xl shadow-sm">
+            <p class="text-gray-500 dark:text-gray-400 text-sm">Due Today</p>
+            <p id="statToday" class="text-2xl font-bold text-orange-500">0</p>
+        </div>
+        <div class="bg-white dark:bg-gray-800 p-4 rounded-xl shadow-sm">
+            <p class="text-gray-500 dark:text-gray-400 text-sm">Progress</p>
+            <p id="statProgress" class="text-2xl font-bold text-blue-500">0%</p>
+        </div>
+    </div>
+
+    <!-- Add New Task Form -->
+    <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5 mb-6 transition-colors">
+        <div class="flex flex-col md:flex-row gap-3">
+            <input 
+                type="text" 
+                id="taskInput" 
+                placeholder="What do you need to do today?" 
+                class="flex-1 px-4 py-3 border rounded-lg bg-gray-50 dark:bg-gray-700 dark:border-gray-600 dark:text-white outline-none focus:ring-2 focus:ring-blue-500"
+            >
+            <input type="date" id="taskDate" class="px-4 py-3 border rounded-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white">
+            <select id="taskPriority" class="px-4 py-3 border rounded-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white">
+                <option value="low">Low</option>
+                <option value="medium" selected>Medium</option>
+                <option value="high">High</option>
+                <option value="urgent">Urgent</option>
+            </select>
+            <button id="addTaskBtn" class="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition">
+                <i class="fa fa-plus mr-1"></i> Add
+            </button>
+        </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="flex flex-wrap gap-2 mb-6">
+        <button data-filter="all" class="filter-btn active px-4 py-2 rounded-lg bg-blue-600 text-white">All</button>
+        <button data-filter="active" class="filter-btn px-4 py-2 rounded-lg bg-gray-200 dark:bg-gray-700 dark:text-white">Active</button>
+        <button data-filter="completed" class="filter-btn px-4 py-2 rounded-lg bg-gray-200 dark:bg-gray-700 dark:text-white">Completed</button>
+        <button data-filter="urgent" class="filter-btn px-4 py-2 rounded-lg bg-gray-200 dark:bg-gray-700 dark:text-white">Urgent</button>
+    </div>
+
+    <!-- Tasks List -->
+    <div id="tasksList" class="space-y-3">
+        <!-- Tasks will render here -->
+    </div>
+
+    <div id="emptyState" class="hidden text-center py-16 text-gray-400">
+        <i class="fa fa-inbox text-5xl mb-4"></i>
+        <p class="text-lg">No tasks yet. Add your first task above!</p>
+    </div>
+
+</main>
+
+<script>
+let tasks = JSON.parse(localStorage.getItem('smartTasks')) || [];
+let currentFilter = 'all';
+const today = new Date().toISOString().split('T')[0];
+
+// Initialize app
+init();
+
+function init() {
+    renderTasks();
+    updateStats();
+    setupEventListeners();
+    loadTheme();
+}
+
+function setupEventListeners() {
+    // Add task
+    document.getElementById('addTaskBtn').addEventListener('click', addNewTask);
+    document.getElementById('taskInput').addEventListener('keypress', e => e.key === 'Enter' && addNewTask());
+
+    // Theme toggle
+    document.getElementById('themeToggle').addEventListener('click', toggleTheme);
+
+    // Filter buttons
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            currentFilter = e.target.dataset.filter;
+            document.querySelectorAll('.filter-btn').forEach(b => {
+                b.classList.remove('bg-blue-600', 'text-white');
+                b.classList.add('bg-gray-200', 'dark:bg-gray-700');
+            });
+            e.target.classList.remove('bg-gray-200', 'dark:bg-gray-700');
+            e.target.classList.add('bg-blue-600', 'text-white');
+            renderTasks();
+        })
+    })
+}
+
+function addNewTask() {
+    const title = document.getElementById('taskInput').value.trim();
+    if(!title) return;
+
+    const newTask = {
+        id: Date.now(),
+        title,
+        priority: document.getElementById('taskPriority').value,
+        dueDate: document.getElementById('taskDate').value,
+        completed: false,
+        createdAt: new Date().toISOString()
+    }
+
+    tasks.unshift(newTask);
+    saveTasks();
+    renderTasks();
+    updateStats();
+    
+    document.getElementById('taskInput').value = '';
+    document.getElementById('taskDate').value = '';
+}
+
+function toggleTask(id) {
+    const task = tasks.find(t => t.id === id);
+    task.completed = !task.completed;
+    saveTasks();
+    renderTasks();
+    updateStats();
+}
+
+function deleteTask(id) {
+    tasks = tasks.filter(t => t.id !== id);
+    saveTasks();
+    renderTasks();
+    updateStats();
+}
+
+function renderTasks() {
+    const list = document.getElementById('tasksList');
+    const emptyState = document.getElementById('emptyState');
+
+    let filteredTasks = [...tasks];
+    
+    // Apply filters
+    if(currentFilter === 'active') filteredTasks = filteredTasks.filter(t => !t.completed);
+    if(currentFilter === 'completed') filteredTasks = filteredTasks.filter(t => t.completed);
+    if(currentFilter === 'urgent') filteredTasks = filteredTasks.filter(t => t.priority === 'urgent' && !t.completed);
+
+    if(filteredTasks.length === 0) {
+        list.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+    }
+
+    emptyState.classList.add('hidden');
+
+    list.innerHTML = filteredTasks.map(task => {
+        const isOverdue = task.dueDate && task.dueDate < today && !task.completed;
+        const priorityColors = { urgent: 'border-l-urgent', high: 'border-l-high', medium: 'border-l-medium', low: 'border-l-low' };
+        
+        return `
+        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm border-l-4 ${priorityColors[task.priority]} transition-all ${task.completed ? 'opacity-60' : ''}">
+            <div class="p-4 flex items-center gap-4">
+                <button onclick="toggleTask(${task.id})" class="w-6 h-6 rounded-full border-2 flex items-center justify-center ${task.completed ? 'bg-green-500 border-green-500 text-white' : 'border-gray-300'}">
+                    ${task.completed ? '<i class="fa fa-check text-xs"></i>' : ''}
+                </button>
+                
+                <div class="flex-1">
+                    <p class="${task.completed ? 'line-through text-gray-400' : 'dark:text-white'} font-medium">${task.title}</p>
+                    
+                    <div class="flex gap-3 mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        ${task.dueDate ? `
+                        <span class="${isOverdue ? 'text-red-500 font-medium' : ''}">
+                            <i class="fa fa-calendar mr-1"></i> ${task.dueDate} ${isOverdue ? '(Overdue)' : ''}
+                        </span>
+                        ` : ''}
+                        <span class="capitalize">${task.priority}</span>
+                    </div>
+                </div>
+
+                <button onclick="deleteTask(${task.id})" class="p-2 text-gray-400 hover:text-red-500 transition">
+                    <i class="fa fa-trash"></i>
+                </button>
+            </div>
+        </div>
+        `
+    }).join('');
+}
+
+function updateStats() {
+    const total = tasks.length;
+    const done = tasks.filter(t => t.completed).length;
+    const dueToday = tasks.filter(t => t.dueDate === today && !t.completed).length;
+    const progress = total === 0 ? 0 : Math.round((done / total) * 100);
+
+    document.getElementById('statTotal').textContent = total;
+    document.getElementById('statDone').textContent = done;
+    document.getElementById('statToday').textContent = dueToday;
+    document.getElementById('statProgress').textContent = `${progress}%`;
+}
+
+function saveTasks() {
+    localStorage.setItem('smartTasks', JSON.stringify(tasks));
+}
+
+function toggleTheme() {
+    document.documentElement.classList.toggle('dark');
+    localStorage.setItem('darkMode', document.documentElement.classList.contains('dark'));
+}
+
+function loadTheme() {
+    if(localStorage.getItem('darkMode') === 'true') {
+        document.documentElement.classList.add('dark');
+    }
+}
+
+</script>
+
+</body>
+</html>
